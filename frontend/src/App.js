@@ -1,8 +1,20 @@
 import { useEffect, useState } from "react";
 import "@/App.css";
+import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
+
+// IMPORTANT: Add your PayPal Client ID here
+const PAYPAL_CLIENT_ID = process.env.REACT_APP_PAYPAL_CLIENT_ID || "YOUR_PAYPAL_CLIENT_ID_HERE";
 
 function App() {
   const [showModal, setShowModal] = useState(false);
+  const [orderDetails, setOrderDetails] = useState({
+    name: "",
+    email: "",
+    projectType: "",
+    description: ""
+  });
+  const [showPayment, setShowPayment] = useState(false);
+  const [orderSubmitted, setOrderSubmitted] = useState(false);
 
   useEffect(() => {
     // Scroll reveal animation
@@ -25,6 +37,42 @@ function App() {
 
     return () => observer.disconnect();
   }, []);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setOrderDetails(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+    // Validate form
+    if (orderDetails.name && orderDetails.email && orderDetails.projectType && orderDetails.description) {
+      setShowPayment(true);
+    } else {
+      alert("Please fill in all fields before proceeding to payment.");
+    }
+  };
+
+  const handleOpenModal = () => {
+    setShowModal(true);
+    setShowPayment(false);
+    setOrderSubmitted(false);
+    setOrderDetails({
+      name: "",
+      email: "",
+      projectType: "",
+      description: ""
+    });
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    setShowPayment(false);
+    setOrderSubmitted(false);
+  };
 
   return (
     <div className="App">
@@ -53,7 +101,7 @@ function App() {
           <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer" className="btn btn-primary">
             💬 Join Our Discord
           </a>
-          <button className="btn btn-outline" onClick={() => setShowModal(true)}>
+          <button className="btn btn-outline" onClick={handleOpenModal}>
             ✍️ Get Ghostwriting Services
           </button>
         </div>
@@ -186,15 +234,15 @@ function App() {
               <span className="link-label">Discord</span>
               <span className="link-desc">Join our server — chat, collab, and community</span>
             </a>
-            <button className="link-card reveal reveal-delay-2" onClick={() => setShowModal(true)}>
+            <button className="link-card reveal reveal-delay-2" onClick={handleOpenModal}>
               <span className="link-icon">✍️</span>
               <span className="link-label">Get Ghostwriting Services</span>
               <span className="link-desc">Commission your project — $30, pay via PayPal</span>
             </button>
             <a href="https://www.amazon.com/stores/Eric-Uriel-Hendrickson/author/B0GSRRZFK4" target="_blank" rel="noopener noreferrer" className="link-card reveal reveal-delay-4">
               <span className="link-icon">📚</span>
-              <span className="link-label">Books</span>
-              <span className="link-desc">Browse published titles on Amazon</span>
+              <span className="link-label">Our Books</span>
+              <span className="link-desc">Browse our published titles on Amazon</span>
             </a>
           </div>
         </div>
@@ -202,33 +250,176 @@ function App() {
 
       {/* ORDER MODAL */}
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setShowModal(false)}>×</button>
-            <h3 className="modal-title">Get Ghostwriting Services</h3>
-            <p className="modal-desc">
-              Ready to bring your story to life? Our ghostwriting services are available for $30 per project.
-            </p>
-            <div className="modal-info">
-              <p><strong>What's included:</strong></p>
-              <ul>
-                <li>Professional screenplay, script, or narrative writing</li>
-                <li>Custom character backstories and world-building</li>
-                <li>Fast turnaround and flexible style</li>
-                <li>Full creative collaboration</li>
-              </ul>
+        <PayPalScriptProvider options={{ "client-id": PAYPAL_CLIENT_ID, currency: "USD" }}>
+          <div className="modal-overlay" onClick={handleCloseModal}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <button className="modal-close" onClick={handleCloseModal}>×</button>
+              
+              {!orderSubmitted ? (
+                <>
+                  <h3 className="modal-title">Get Ghostwriting Services</h3>
+                  <p className="modal-desc">
+                    Tell us about your project and proceed with payment — $30 via PayPal.
+                  </p>
+
+                  {!showPayment ? (
+                    <form onSubmit={handleFormSubmit} className="order-form">
+                      <div className="form-group">
+                        <label htmlFor="name">Your Name *</label>
+                        <input
+                          type="text"
+                          id="name"
+                          name="name"
+                          value={orderDetails.name}
+                          onChange={handleInputChange}
+                          placeholder="Enter your full name"
+                          required
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label htmlFor="email">Email Address *</label>
+                        <input
+                          type="email"
+                          id="email"
+                          name="email"
+                          value={orderDetails.email}
+                          onChange={handleInputChange}
+                          placeholder="your.email@example.com"
+                          required
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label htmlFor="projectType">Project Type *</label>
+                        <select
+                          id="projectType"
+                          name="projectType"
+                          value={orderDetails.projectType}
+                          onChange={handleInputChange}
+                          required
+                        >
+                          <option value="">Select a project type</option>
+                          <option value="screenplay">Screenplay / Script</option>
+                          <option value="game-lore">Game Storyline / Lore</option>
+                          <option value="character">Character Backstory</option>
+                          <option value="custom">Custom Content</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </div>
+
+                      <div className="form-group">
+                        <label htmlFor="description">Project Description *</label>
+                        <textarea
+                          id="description"
+                          name="description"
+                          value={orderDetails.description}
+                          onChange={handleInputChange}
+                          placeholder="Describe what you'd like us to write for you. Include any specific requirements, tone, style, or details that will help us understand your vision."
+                          rows="6"
+                          required
+                        />
+                      </div>
+
+                      <button type="submit" className="btn btn-primary btn-block">
+                        Continue to Payment →
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="payment-section">
+                      <div className="order-summary">
+                        <h4>Order Summary</h4>
+                        <div className="summary-row">
+                          <span>Name:</span>
+                          <span>{orderDetails.name}</span>
+                        </div>
+                        <div className="summary-row">
+                          <span>Email:</span>
+                          <span>{orderDetails.email}</span>
+                        </div>
+                        <div className="summary-row">
+                          <span>Project Type:</span>
+                          <span>{orderDetails.projectType}</span>
+                        </div>
+                        <div className="summary-row">
+                          <span>Description:</span>
+                          <span className="description-preview">{orderDetails.description}</span>
+                        </div>
+                        <div className="summary-row total">
+                          <span>Total:</span>
+                          <span>$30.00 USD</span>
+                        </div>
+                      </div>
+
+                      <div className="paypal-button-container">
+                        <PayPalButtons
+                          style={{ layout: "vertical", label: "pay" }}
+                          createOrder={(data, actions) => {
+                            return actions.order.create({
+                              purchase_units: [
+                                {
+                                  amount: {
+                                    value: "30.00",
+                                    currency_code: "USD"
+                                  },
+                                  description: `Phantom Quill Ghostwriting - ${orderDetails.projectType}`,
+                                  custom_id: JSON.stringify({
+                                    name: orderDetails.name,
+                                    email: orderDetails.email,
+                                    projectType: orderDetails.projectType,
+                                    description: orderDetails.description
+                                  })
+                                }
+                              ]
+                            });
+                          }}
+                          onApprove={(data, actions) => {
+                            return actions.order.capture().then((details) => {
+                              setOrderSubmitted(true);
+                              // You can send the order details to your backend here
+                              console.log("Payment successful!", details);
+                              console.log("Order details:", orderDetails);
+                            });
+                          }}
+                          onError={(err) => {
+                            console.error("PayPal error:", err);
+                            alert("Payment failed. Please try again or contact support.");
+                          }}
+                        />
+                      </div>
+
+                      <button 
+                        className="btn btn-outline btn-block" 
+                        style={{ marginTop: '1rem' }}
+                        onClick={() => setShowPayment(false)}
+                      >
+                        ← Back to Form
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="success-message">
+                  <div className="success-icon">✅</div>
+                  <h3 className="modal-title">Payment Successful!</h3>
+                  <p className="modal-desc">
+                    Thank you, {orderDetails.name}! We've received your payment and project details.
+                  </p>
+                  <div className="success-info">
+                    <p>We'll reach out to you at <strong>{orderDetails.email}</strong> within 24 hours to discuss your project and get started.</p>
+                    <p>Your confirmation has been sent to your email.</p>
+                  </div>
+                  <button className="btn btn-primary btn-block" onClick={handleCloseModal}>
+                    Close
+                  </button>
+                  <p className="modal-footer">
+                    Questions? <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer">Join our Discord</a>
+                  </p>
+                </div>
+              )}
             </div>
-            <p className="modal-payment">
-              Payment is processed securely via PayPal. Click below to get started!
-            </p>
-            <a href="https://paypal.me/yourpaypallink" target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-block">
-              Pay $30 via PayPal
-            </a>
-            <p className="modal-footer">
-              Have questions? <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer">Join our Discord</a> to chat with us first!
-            </p>
           </div>
-        </div>
+        </PayPalScriptProvider>
       )}
     </div>
   );
