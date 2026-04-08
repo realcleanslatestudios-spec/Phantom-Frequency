@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import "@/App.css";
-import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
+import axios from "axios";
 
-// IMPORTANT: Add your PayPal Client ID here
-const PAYPAL_CLIENT_ID = process.env.REACT_APP_PAYPAL_CLIENT_ID || "YOUR_PAYPAL_CLIENT_ID_HERE";
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
 
 function App() {
   const [showModal, setShowModal] = useState(false);
@@ -15,6 +15,7 @@ function App() {
   });
   const [showPayment, setShowPayment] = useState(false);
   const [orderSubmitted, setOrderSubmitted] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
     // Scroll reveal animation
@@ -35,8 +36,63 @@ function App() {
       observer.observe(el);
     });
 
+    // Check if returning from Stripe payment
+    const urlParams = new URLSearchParams(window.location.search);
+    const paymentStatus = urlParams.get('payment');
+    const sessionId = urlParams.get('session_id');
+
+    if (paymentStatus === 'success' && sessionId) {
+      // Poll for payment status
+      pollPaymentStatus(sessionId);
+    } else if (paymentStatus === 'cancelled') {
+      alert('Payment was cancelled. Please try again.');
+      // Clean URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
     return () => observer.disconnect();
   }, []);
+
+  const pollPaymentStatus = async (sessionId, attempts = 0) => {
+    const maxAttempts = 5;
+
+    if (attempts >= maxAttempts) {
+      alert('Payment verification timed out. Please contact us if you completed the payment.');
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    try {
+      const response = await axios.get(`${API}/payments/status/${sessionId}`);
+      
+      if (response.data.payment_status === 'paid') {
+        setOrderSubmitted(true);
+        setShowModal(true);
+        // Store order details from metadata
+        if (response.data.metadata) {
+          setOrderDetails({
+            name: response.data.metadata.name || '',
+            email: response.data.metadata.email || '',
+            projectType: response.data.metadata.project_type || '',
+            description: response.data.metadata.description || ''
+          });
+        }
+        // Clean URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else {
+        // Continue polling
+        setTimeout(() => pollPaymentStatus(sessionId, attempts + 1), 2000);
+      }
+    } catch (error) {
+      console.error('Error checking payment status:', error);
+      if (attempts < maxAttempts - 1) {
+        setTimeout(() => pollPaymentStatus(sessionId, attempts + 1), 2000);
+      } else {
+        alert('Error verifying payment. Please contact us if you completed the payment.');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -53,6 +109,35 @@ function App() {
       setShowPayment(true);
     } else {
       alert("Please fill in all fields before proceeding to payment.");
+    }
+  };
+
+  const handlePayment = async () => {
+    setIsProcessing(true);
+    
+    try {
+      // Get origin URL
+      const originUrl = window.location.origin;
+      
+      // Create checkout session
+      const response = await axios.post(`${API}/payments/create-checkout`, {
+        name: orderDetails.name,
+        email: orderDetails.email,
+        project_type: orderDetails.projectType,
+        description: orderDetails.description,
+        origin_url: originUrl
+      });
+      
+      if (response.data.url) {
+        // Redirect to Stripe checkout
+        window.location.href = response.data.url;
+      } else {
+        throw new Error('No checkout URL received');
+      }
+    } catch (error) {
+      console.error('Payment error:', error);
+      alert('Failed to initiate payment. Please try again.');
+      setIsProcessing(false);
     }
   };
 
@@ -237,7 +322,7 @@ function App() {
             <button className="link-card reveal reveal-delay-2" onClick={handleOpenModal}>
               <span className="link-icon">✍️</span>
               <span className="link-label">Get Ghostwriting Services</span>
-              <span className="link-desc">Commission your project — $30, pay via PayPal</span>
+              <span className="link-desc">Commission your project — $30, pay via Stripe</span>
             </button>
             <a href="https://www.amazon.com/stores/Eric-Uriel-Hendrickson/author/B0GSRRZFK4" target="_blank" rel="noopener noreferrer" className="link-card reveal reveal-delay-4">
               <span className="link-icon">📚</span>
@@ -250,176 +335,146 @@ function App() {
 
       {/* ORDER MODAL */}
       {showModal && (
-        <PayPalScriptProvider options={{ "client-id": PAYPAL_CLIENT_ID, currency: "USD" }}>
-          <div className="modal-overlay" onClick={handleCloseModal}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-              <button className="modal-close" onClick={handleCloseModal}>×</button>
-              
-              {!orderSubmitted ? (
-                <>
-                  <h3 className="modal-title">Get Ghostwriting Services</h3>
-                  <p className="modal-desc">
-                    Tell us about your project and proceed with payment — $30 via PayPal.
-                  </p>
+        <div className="modal-overlay" onClick={handleCloseModal}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={handleCloseModal}>×</button>
+            
+            {!orderSubmitted ? (
+              <>
+                <h3 className="modal-title">Get Ghostwriting Services</h3>
+                <p className="modal-desc">
+                  Tell us about your project and proceed with payment — $30 via Stripe.
+                </p>
 
-                  {!showPayment ? (
-                    <form onSubmit={handleFormSubmit} className="order-form">
-                      <div className="form-group">
-                        <label htmlFor="name">Your Name *</label>
-                        <input
-                          type="text"
-                          id="name"
-                          name="name"
-                          value={orderDetails.name}
-                          onChange={handleInputChange}
-                          placeholder="Enter your full name"
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label htmlFor="email">Email Address *</label>
-                        <input
-                          type="email"
-                          id="email"
-                          name="email"
-                          value={orderDetails.email}
-                          onChange={handleInputChange}
-                          placeholder="your.email@example.com"
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <label htmlFor="projectType">Project Type *</label>
-                        <select
-                          id="projectType"
-                          name="projectType"
-                          value={orderDetails.projectType}
-                          onChange={handleInputChange}
-                          required
-                        >
-                          <option value="">Select a project type</option>
-                          <option value="screenplay">Screenplay / Script</option>
-                          <option value="game-lore">Game Storyline / Lore</option>
-                          <option value="character">Character Backstory</option>
-                          <option value="custom">Custom Content</option>
-                          <option value="other">Other</option>
-                        </select>
-                      </div>
-
-                      <div className="form-group">
-                        <label htmlFor="description">Project Description *</label>
-                        <textarea
-                          id="description"
-                          name="description"
-                          value={orderDetails.description}
-                          onChange={handleInputChange}
-                          placeholder="Describe what you'd like us to write for you. Include any specific requirements, tone, style, or details that will help us understand your vision."
-                          rows="6"
-                          required
-                        />
-                      </div>
-
-                      <button type="submit" className="btn btn-primary btn-block">
-                        Continue to Payment →
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="payment-section">
-                      <div className="order-summary">
-                        <h4>Order Summary</h4>
-                        <div className="summary-row">
-                          <span>Name:</span>
-                          <span>{orderDetails.name}</span>
-                        </div>
-                        <div className="summary-row">
-                          <span>Email:</span>
-                          <span>{orderDetails.email}</span>
-                        </div>
-                        <div className="summary-row">
-                          <span>Project Type:</span>
-                          <span>{orderDetails.projectType}</span>
-                        </div>
-                        <div className="summary-row">
-                          <span>Description:</span>
-                          <span className="description-preview">{orderDetails.description}</span>
-                        </div>
-                        <div className="summary-row total">
-                          <span>Total:</span>
-                          <span>$30.00 USD</span>
-                        </div>
-                      </div>
-
-                      <div className="paypal-button-container">
-                        <PayPalButtons
-                          style={{ layout: "vertical", label: "pay" }}
-                          createOrder={(data, actions) => {
-                            return actions.order.create({
-                              purchase_units: [
-                                {
-                                  amount: {
-                                    value: "30.00",
-                                    currency_code: "USD"
-                                  },
-                                  description: `Phantom Quill Ghostwriting - ${orderDetails.projectType}`,
-                                  custom_id: JSON.stringify({
-                                    name: orderDetails.name,
-                                    email: orderDetails.email,
-                                    projectType: orderDetails.projectType,
-                                    description: orderDetails.description
-                                  })
-                                }
-                              ]
-                            });
-                          }}
-                          onApprove={(data, actions) => {
-                            return actions.order.capture().then((details) => {
-                              setOrderSubmitted(true);
-                              // You can send the order details to your backend here
-                              console.log("Payment successful!", details);
-                              console.log("Order details:", orderDetails);
-                            });
-                          }}
-                          onError={(err) => {
-                            console.error("PayPal error:", err);
-                            alert("Payment failed. Please try again or contact support.");
-                          }}
-                        />
-                      </div>
-
-                      <button 
-                        className="btn btn-outline btn-block" 
-                        style={{ marginTop: '1rem' }}
-                        onClick={() => setShowPayment(false)}
-                      >
-                        ← Back to Form
-                      </button>
+                {!showPayment ? (
+                  <form onSubmit={handleFormSubmit} className="order-form">
+                    <div className="form-group">
+                      <label htmlFor="name">Your Name *</label>
+                      <input
+                        type="text"
+                        id="name"
+                        name="name"
+                        value={orderDetails.name}
+                        onChange={handleInputChange}
+                        placeholder="Enter your full name"
+                        required
+                      />
                     </div>
-                  )}
-                </>
-              ) : (
-                <div className="success-message">
-                  <div className="success-icon">✅</div>
-                  <h3 className="modal-title">Payment Successful!</h3>
-                  <p className="modal-desc">
-                    Thank you, {orderDetails.name}! We've received your payment and project details.
-                  </p>
-                  <div className="success-info">
-                    <p>We'll reach out to you at <strong>{orderDetails.email}</strong> within 24 hours to discuss your project and get started.</p>
-                    <p>Your confirmation has been sent to your email.</p>
+
+                    <div className="form-group">
+                      <label htmlFor="email">Email Address *</label>
+                      <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        value={orderDetails.email}
+                        onChange={handleInputChange}
+                        placeholder="your.email@example.com"
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="projectType">Project Type *</label>
+                      <select
+                        id="projectType"
+                        name="projectType"
+                        value={orderDetails.projectType}
+                        onChange={handleInputChange}
+                        required
+                      >
+                        <option value="">Select a project type</option>
+                        <option value="screenplay">Screenplay / Script</option>
+                        <option value="game-lore">Game Storyline / Lore</option>
+                        <option value="character">Character Backstory</option>
+                        <option value="custom">Custom Content</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="description">Project Description *</label>
+                      <textarea
+                        id="description"
+                        name="description"
+                        value={orderDetails.description}
+                        onChange={handleInputChange}
+                        placeholder="Describe what you'd like us to write for you. Include any specific requirements, tone, style, or details that will help us understand your vision."
+                        rows="6"
+                        required
+                      />
+                    </div>
+
+                    <button type="submit" className="btn btn-primary btn-block">
+                      Continue to Payment →
+                    </button>
+                  </form>
+                ) : (
+                  <div className="payment-section">
+                    <div className="order-summary">
+                      <h4>Order Summary</h4>
+                      <div className="summary-row">
+                        <span>Name:</span>
+                        <span>{orderDetails.name}</span>
+                      </div>
+                      <div className="summary-row">
+                        <span>Email:</span>
+                        <span>{orderDetails.email}</span>
+                      </div>
+                      <div className="summary-row">
+                        <span>Project Type:</span>
+                        <span>{orderDetails.projectType}</span>
+                      </div>
+                      <div className="summary-row">
+                        <span>Description:</span>
+                        <span className="description-preview">{orderDetails.description}</span>
+                      </div>
+                      <div className="summary-row total">
+                        <span>Total:</span>
+                        <span>$30.00 USD</span>
+                      </div>
+                    </div>
+
+                    <button 
+                      className="btn btn-primary btn-block" 
+                      onClick={handlePayment}
+                      disabled={isProcessing}
+                    >
+                      {isProcessing ? 'Processing...' : 'Pay with Stripe →'}
+                    </button>
+
+                    <button 
+                      className="btn btn-outline btn-block" 
+                      style={{ marginTop: '1rem' }}
+                      onClick={() => setShowPayment(false)}
+                      disabled={isProcessing}
+                    >
+                      ← Back to Form
+                    </button>
                   </div>
-                  <button className="btn btn-primary btn-block" onClick={handleCloseModal}>
-                    Close
-                  </button>
-                  <p className="modal-footer">
-                    Questions? <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer">Join our Discord</a>
-                  </p>
+                )}
+              </>
+            ) : (
+              <div className="success-message">
+                <div className="success-icon">✅</div>
+                <h3 className="modal-title">Payment Successful!</h3>
+                <p className="modal-desc">
+                  Thank you, {orderDetails.name}! We've received your payment and project details.
+                </p>
+                <div className="success-info">
+                  <p>We'll reach out to you at <strong>{orderDetails.email}</strong> within 24 hours to discuss your project and get started.</p>
+                  <p>Your confirmation has been sent to your email.</p>
                 </div>
-              )}
-            </div>
+                <button className="btn btn-primary btn-block" onClick={handleCloseModal}>
+                  Close
+                </button>
+                <p className="modal-footer">
+                  Questions? <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer">Join our Discord</a>
+                </p>
+              </div>
+            )}
           </div>
-        </PayPalScriptProvider>
+        </div>
       )}
     </div>
   );

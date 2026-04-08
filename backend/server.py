@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, Request, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,9 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Dict
 import uuid
 from datetime import datetime, timezone
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionResponse, CheckoutStatusResponse, CheckoutSessionRequest
 
 
 ROOT_DIR = Path(__file__).parent
@@ -36,6 +37,27 @@ class StatusCheck(BaseModel):
 
 class StatusCheckCreate(BaseModel):
     client_name: str
+
+# Stripe Payment Models
+class OrderRequest(BaseModel):
+    name: str
+    email: str
+    project_type: str
+    description: str
+    origin_url: str  # Frontend provides this
+
+class PaymentTransaction(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    session_id: str
+    amount: float
+    currency: str
+    payment_status: str
+    order_details: Dict
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 
 # Add your routes to the router instead of directly to app
 @api_router.get("/")
@@ -65,6 +87,163 @@ async def get_status_checks():
             check['timestamp'] = datetime.fromisoformat(check['timestamp'])
     
     return status_checks
+
+
+# STRIPE PAYMENT ENDPOINTS
+
+@api_router.post("/payments/create-checkout")
+async def create_checkout(order: OrderRequest, request: Request):
+    """Create a Stripe checkout session for ghostwriting services"""
+    try:
+        # Fixed price for ghostwriting services
+        GHOSTWRITING_PRICE = 30.00
+        
+        # Get Stripe API key
+        api_key = os.environ.get('STRIPE_API_KEY')
+        if not api_key:
+            raise HTTPException(status_code=500, detail="Stripe API key not configured")
+        
+        # Initialize Stripe checkout
+        host_url = order.origin_url
+        webhook_url = f"{host_url}/api/webhook/stripe"
+        stripe_checkout = StripeCheckout(api_key=api_key, webhook_url=webhook_url)
+        
+        # Build success and cancel URLs
+        success_url = f"{host_url}/?payment=success&session_id={{CHECKOUT_SESSION_ID}}"
+        cancel_url = f"{host_url}/?payment=cancelled"
+        
+        # Prepare metadata
+        metadata = {
+            "name": order.name,
+            "email": order.email,
+            "project_type": order.project_type,
+            "description": order.description[:500]  # Stripe has metadata limits
+        }
+        
+        # Create checkout session
+        checkout_request = CheckoutSessionRequest(
+            amount=GHOSTWRITING_PRICE,
+            currency="usd",
+            success_url=success_url,
+            cancel_url=cancel_url,
+            metadata=metadata
+        )
+        
+        session: CheckoutSessionResponse = await stripe_checkout.create_checkout_session(checkout_request)
+        
+        # Store payment transaction in database
+        transaction = {
+            "id": str(uuid.uuid4()),
+            "session_id": session.session_id,
+            "amount": GHOSTWRITING_PRICE,
+            "currency": "usd",
+            "payment_status": "pending",
+            "order_details": {
+                "name": order.name,
+                "email": order.email,
+                "project_type": order.project_type,
+                "description": order.description
+            },
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }
+        
+        await db.payment_transactions.insert_one(transaction)
+        
+        return {
+            "url": session.url,
+            "session_id": session.session_id
+        }
+        
+    except Exception as e:
+        logging.error(f"Error creating checkout session: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@api_router.get("/payments/status/{session_id}")
+async def get_payment_status(session_id: str):
+    """Get the status of a payment session"""
+    try:
+        # Get Stripe API key
+        api_key = os.environ.get('STRIPE_API_KEY')
+        if not api_key:
+            raise HTTPException(status_code=500, detail="Stripe API key not configured")
+        
+        # Initialize Stripe checkout
+        stripe_checkout = StripeCheckout(api_key=api_key, webhook_url="")
+        
+        # Get checkout status from Stripe
+        checkout_status: CheckoutStatusResponse = await stripe_checkout.get_checkout_status(session_id)
+        
+        # Update payment transaction in database
+        transaction = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        
+        if transaction and transaction.get("payment_status") != "paid" and checkout_status.payment_status == "paid":
+            # Only update if not already marked as paid (prevent double processing)
+            await db.payment_transactions.update_one(
+                {"session_id": session_id},
+                {
+                    "$set": {
+                        "payment_status": checkout_status.payment_status,
+                        "updated_at": datetime.now(timezone.utc).isoformat()
+                    }
+                }
+            )
+        
+        return {
+            "session_id": session_id,
+            "status": checkout_status.status,
+            "payment_status": checkout_status.payment_status,
+            "amount_total": checkout_status.amount_total,
+            "currency": checkout_status.currency,
+            "metadata": checkout_status.metadata
+        }
+        
+    except Exception as e:
+        logging.error(f"Error getting payment status: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@api_router.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    """Handle Stripe webhook events"""
+    try:
+        # Get Stripe API key
+        api_key = os.environ.get('STRIPE_API_KEY')
+        if not api_key:
+            raise HTTPException(status_code=500, detail="Stripe API key not configured")
+        
+        # Get request body and signature
+        body = await request.body()
+        signature = request.headers.get("Stripe-Signature")
+        
+        # Initialize Stripe checkout
+        stripe_checkout = StripeCheckout(api_key=api_key, webhook_url="")
+        
+        # Handle webhook
+        webhook_response = await stripe_checkout.handle_webhook(body, signature)
+        
+        # Update payment transaction if payment completed
+        if webhook_response.event_type == "checkout.session.completed" and webhook_response.payment_status == "paid":
+            transaction = await db.payment_transactions.find_one({"session_id": webhook_response.session_id}, {"_id": 0})
+            
+            if transaction and transaction.get("payment_status") != "paid":
+                await db.payment_transactions.update_one(
+                    {"session_id": webhook_response.session_id},
+                    {
+                        "$set": {
+                            "payment_status": "paid",
+                            "updated_at": datetime.now(timezone.utc).isoformat()
+                        }
+                    }
+                )
+        
+        return {"status": "success"}
+        
+    except Exception as e:
+        logging.error(f"Error handling webhook: {str(e)}")
+        raise HTTPException(status_code=400, detail=str(e))
+
 
 # Include the router in the main app
 app.include_router(api_router)
