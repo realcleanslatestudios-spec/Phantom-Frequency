@@ -95,6 +95,18 @@ async def get_status_checks():
 async def create_checkout(order: OrderRequest, request: Request):
     """Create a Stripe checkout session for ghostwriting services"""
     try:
+        # Validate input
+        if not order.name or not order.name.strip():
+            raise HTTPException(status_code=400, detail="Name is required")
+        if not order.email or not order.email.strip():
+            raise HTTPException(status_code=400, detail="Email is required")
+        if not order.project_type or not order.project_type.strip():
+            raise HTTPException(status_code=400, detail="Project type is required")
+        if not order.description or not order.description.strip():
+            raise HTTPException(status_code=400, detail="Project description is required")
+        if not order.origin_url or not order.origin_url.strip():
+            raise HTTPException(status_code=400, detail="Origin URL is required")
+        
         # Fixed price for ghostwriting services
         GHOSTWRITING_PRICE = 30.00
         
@@ -114,10 +126,10 @@ async def create_checkout(order: OrderRequest, request: Request):
         
         # Prepare metadata
         metadata = {
-            "name": order.name,
-            "email": order.email,
-            "project_type": order.project_type,
-            "description": order.description[:500]  # Stripe has metadata limits
+            "name": order.name.strip(),
+            "email": order.email.strip(),
+            "project_type": order.project_type.strip(),
+            "description": order.description.strip()[:500]  # Stripe has metadata limits
         }
         
         # Create checkout session
@@ -138,11 +150,12 @@ async def create_checkout(order: OrderRequest, request: Request):
             "amount": GHOSTWRITING_PRICE,
             "currency": "usd",
             "payment_status": "pending",
+            "stripe_status": "open",
             "order_details": {
-                "name": order.name,
-                "email": order.email,
-                "project_type": order.project_type,
-                "description": order.description
+                "name": order.name.strip(),
+                "email": order.email.strip(),
+                "project_type": order.project_type.strip(),
+                "description": order.description.strip()
             },
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat()
@@ -150,14 +163,18 @@ async def create_checkout(order: OrderRequest, request: Request):
         
         await db.payment_transactions.insert_one(transaction)
         
+        logging.info(f"Created checkout session {session.session_id} for {order.email}")
+        
         return {
             "url": session.url,
             "session_id": session.session_id
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logging.error(f"Error creating checkout session: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Failed to create checkout session: {str(e)}")
 
 
 @api_router.get("/payments/status/{session_id}")
@@ -178,17 +195,48 @@ async def get_payment_status(session_id: str):
         # Update payment transaction in database
         transaction = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
         
-        if transaction and transaction.get("payment_status") != "paid" and checkout_status.payment_status == "paid":
-            # Only update if not already marked as paid (prevent double processing)
-            await db.payment_transactions.update_one(
-                {"session_id": session_id},
-                {
-                    "$set": {
-                        "payment_status": checkout_status.payment_status,
-                        "updated_at": datetime.now(timezone.utc).isoformat()
-                    }
-                }
-            )
+        if transaction:
+            current_status = transaction.get("payment_status")
+            new_payment_status = checkout_status.payment_status
+            
+            # Only update if status has changed and not already paid
+            if current_status != "paid":
+                if new_payment_status == "paid":
+                    # Payment successful
+                    await db.payment_transactions.update_one(
+                        {"session_id": session_id},
+                        {
+                            "$set": {
+                                "payment_status": "paid",
+                                "stripe_status": checkout_status.status,
+                                "updated_at": datetime.now(timezone.utc).isoformat()
+                            }
+                        }
+                    )
+                elif checkout_status.status == "expired":
+                    # Session expired without payment
+                    await db.payment_transactions.update_one(
+                        {"session_id": session_id},
+                        {
+                            "$set": {
+                                "payment_status": "expired",
+                                "stripe_status": checkout_status.status,
+                                "updated_at": datetime.now(timezone.utc).isoformat()
+                            }
+                        }
+                    )
+                elif new_payment_status == "unpaid" and checkout_status.status == "complete":
+                    # Payment failed
+                    await db.payment_transactions.update_one(
+                        {"session_id": session_id},
+                        {
+                            "$set": {
+                                "payment_status": "failed",
+                                "stripe_status": checkout_status.status,
+                                "updated_at": datetime.now(timezone.utc).isoformat()
+                            }
+                        }
+                    )
         
         return {
             "session_id": session_id,
@@ -201,6 +249,32 @@ async def get_payment_status(session_id: str):
         
     except Exception as e:
         logging.error(f"Error getting payment status: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@api_router.post("/payments/cancel/{session_id}")
+async def cancel_payment(session_id: str):
+    """Mark a payment as cancelled"""
+    try:
+        # Update transaction status to cancelled
+        transaction = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        
+        if transaction and transaction.get("payment_status") == "pending":
+            await db.payment_transactions.update_one(
+                {"session_id": session_id},
+                {
+                    "$set": {
+                        "payment_status": "cancelled",
+                        "updated_at": datetime.now(timezone.utc).isoformat()
+                    }
+                }
+            )
+            return {"status": "success", "message": "Payment cancelled"}
+        
+        return {"status": "already_processed", "message": "Payment already processed"}
+        
+    except Exception as e:
+        logging.error(f"Error cancelling payment: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

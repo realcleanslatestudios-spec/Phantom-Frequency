@@ -45,7 +45,13 @@ function App() {
       // Poll for payment status
       pollPaymentStatus(sessionId);
     } else if (paymentStatus === 'cancelled') {
-      alert('Payment was cancelled. Please try again.');
+      // Mark payment as cancelled in database
+      if (sessionId) {
+        cancelPayment(sessionId);
+      }
+      setShowModal(true);
+      setShowPayment(false);
+      alert('Payment was cancelled. Your order was not processed. Please try again when ready.');
       // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
     }
@@ -53,11 +59,19 @@ function App() {
     return () => observer.disconnect();
   }, []);
 
+  const cancelPayment = async (sessionId) => {
+    try {
+      await axios.post(`${API}/payments/cancel/${sessionId}`);
+    } catch (error) {
+      console.error('Error cancelling payment:', error);
+    }
+  };
+
   const pollPaymentStatus = async (sessionId, attempts = 0) => {
     const maxAttempts = 5;
 
     if (attempts >= maxAttempts) {
-      alert('Payment verification timed out. Please contact us if you completed the payment.');
+      alert('Payment verification timed out. If you completed the payment, please contact us with your order details.');
       window.history.replaceState({}, document.title, window.location.pathname);
       return;
     }
@@ -66,6 +80,7 @@ function App() {
       const response = await axios.get(`${API}/payments/status/${sessionId}`);
       
       if (response.data.payment_status === 'paid') {
+        // Payment successful - show success message
         setOrderSubmitted(true);
         setShowModal(true);
         // Store order details from metadata
@@ -79,8 +94,19 @@ function App() {
         }
         // Clean URL
         window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (response.data.status === 'expired') {
+        // Payment session expired
+        alert('Payment session expired. Your order was not processed. Please try again.');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (response.data.payment_status === 'failed') {
+        // Payment failed
+        alert('Payment failed. Your order was not processed. Please try again or contact support.');
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else if (response.data.payment_status === 'unpaid') {
+        // Continue polling if still unpaid
+        setTimeout(() => pollPaymentStatus(sessionId, attempts + 1), 2000);
       } else {
-        // Continue polling
+        // Unknown status - continue polling
         setTimeout(() => pollPaymentStatus(sessionId, attempts + 1), 2000);
       }
     } catch (error) {
@@ -88,7 +114,7 @@ function App() {
       if (attempts < maxAttempts - 1) {
         setTimeout(() => pollPaymentStatus(sessionId, attempts + 1), 2000);
       } else {
-        alert('Error verifying payment. Please contact us if you completed the payment.');
+        alert('Error verifying payment. If you completed the payment, please contact us with your order details.');
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
@@ -116,6 +142,21 @@ function App() {
     setIsProcessing(true);
     
     try {
+      // Validate all fields are filled
+      if (!orderDetails.name || !orderDetails.email || !orderDetails.projectType || !orderDetails.description) {
+        alert('Please fill in all fields before proceeding to payment.');
+        setIsProcessing(false);
+        return;
+      }
+
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(orderDetails.email)) {
+        alert('Please enter a valid email address.');
+        setIsProcessing(false);
+        return;
+      }
+      
       // Get origin URL
       const originUrl = window.location.origin;
       
@@ -132,11 +173,19 @@ function App() {
         // Redirect to Stripe checkout
         window.location.href = response.data.url;
       } else {
-        throw new Error('No checkout URL received');
+        throw new Error('No checkout URL received from server');
       }
     } catch (error) {
       console.error('Payment error:', error);
-      alert('Failed to initiate payment. Please try again.');
+      let errorMessage = 'Failed to initiate payment. Please try again.';
+      
+      if (error.response && error.response.data && error.response.data.detail) {
+        errorMessage = `Payment error: ${error.response.data.detail}`;
+      } else if (error.message) {
+        errorMessage = `Payment error: ${error.message}`;
+      }
+      
+      alert(errorMessage);
       setIsProcessing(false);
     }
   };
