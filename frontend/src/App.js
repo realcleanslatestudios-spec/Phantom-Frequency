@@ -220,7 +220,7 @@ function App() {
 
         <img src="/phantom-quill-logo.png" alt="Phantom Quill" className="logo-img" />
 
-        <p className="hero-eyebrow">Phantom Quill &nbsp;·&nbsp; phantomquill.net</p>
+        <p className="hero-eyebrow">Phantom Quill | Official Site</p>
         <h1 className="hero-title">
           Your Story Deserves More
           <em>Than a Placeholder Plot.</em>
