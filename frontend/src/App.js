@@ -226,14 +226,14 @@ function App() {
           <em>Than a Placeholder Plot.</em>
         </h1>
         <p className="hero-sub">
-          We write screenplays, game storylines, scripts, lore, and character backstories — the kind of writing that makes your world feel real and your audience forget to blink.
+          I write screenplays, game storylines, scripts, lore, and character backstories — the kind of writing that makes your world feel real and your audience forget to blink.
         </p>
         <p className="hero-body">
-          Whether it's a gritty indie film, an epic RPG, or anything in between, we bring the depth, detail, and craft your project needs to stand out.
+          Whether it's a gritty indie film, an epic RPG, or anything in between, I bring the depth, detail, and craft your project needs to stand out.
         </p>
         <div className="btn-group">
           <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-            💬 Join Our Discord
+            💬 Join My Discord
           </a>
           <button className="btn btn-outline" onClick={handleOpenModal}>
             ✍️ Get Ghostwriting Services
@@ -249,10 +249,13 @@ function App() {
       {/* SERVICES SECTION */}
       <section id="services">
         <div className="container">
-          <p className="section-label reveal">What We Craft</p>
+          <p className="section-label reveal">What I Craft</p>
           <h2 className="section-title reveal">
             Words That Build <em>Worlds</em>
           </h2>
+          <p className="services-intro reveal">
+            I work with clients on projects that call for genuine craft. Here's what I bring to the table:
+          </p>
           <div className="services-grid">
             <div className="service-card reveal reveal-delay-1">
               <span className="service-icon">🎬</span>
@@ -279,7 +282,7 @@ function App() {
               <span className="service-icon">✍️</span>
               <div className="service-name">Custom Written Content</div>
               <p className="service-desc">
-                Flexible commissions — if it needs writing and it needs soul, we can do it. Built entirely around your vision.
+                Flexible commissions — if it needs writing and it needs soul, I can do it. Built entirely around your vision.
               </p>
             </div>
           </div>
@@ -291,29 +294,29 @@ function App() {
       {/* WHY SECTION */}
       <section id="why">
         <div className="container">
-          <p className="section-label reveal">Our Promise</p>
+          <p className="section-label reveal">My Promise</p>
           <h2 className="section-title reveal">
             Built Around <em>Your Vision</em>
           </h2>
           <div className="why-layout">
             <div className="why-quote reveal">
-              Flexible style. Fast turnaround. Built around your vision. Every project gets the depth, detail, and craft it deserves — no placeholders, no shortcuts.
+              Flexible style. Built around your vision. Every project gets the depth, detail, and craft it deserves — no placeholders, no shortcuts.
             </div>
             <ul className="why-bullets">
               <li className="reveal reveal-delay-1">
-                <span className="check">✅</span>
+                <span className="check">✦</span>
                 <span><strong>Screenplays & Scripts</strong> — cinematic stories that move</span>
               </li>
               <li className="reveal reveal-delay-2">
-                <span className="check">✅</span>
+                <span className="check">✦</span>
                 <span><strong>Game Storylines & Lore</strong> — worlds with history and consequence</span>
               </li>
               <li className="reveal reveal-delay-3">
-                <span className="check">✅</span>
+                <span className="check">✦</span>
                 <span><strong>Character Backstories</strong> — people, not archetypes</span>
               </li>
               <li className="reveal reveal-delay-4">
-                <span className="check">✅</span>
+                <span className="check">✦</span>
                 <span><strong>Custom Written Content</strong> — anything your project needs</span>
               </li>
             </ul>
@@ -326,25 +329,29 @@ function App() {
       {/* ABOUT SECTION */}
       <section id="about">
         <div className="container">
-          <p className="section-label reveal">About Us</p>
-          <h2 className="section-title reveal">
-            The <em>Studio</em>
-          </h2>
-          <div className="about-body reveal">
-            <p>
-              Phantom Quill is an independent creative writing studio passionate about storytelling across every medium. We work with filmmakers, game developers, and independent creators who refuse to settle for generic narratives.
-            </p>
-            <p>
-              Beyond client work, we publish our own original content — including books available on Amazon — so we know exactly what it takes to build stories that connect with real audiences.
-            </p>
-            <p>
-              We lead with craft, listen to your vision, and deliver writing that earns its place in your project.
-            </p>
+          <div>
+            <p className="section-label reveal">About Me</p>
+            <h2 className="section-title reveal">
+              The <em>Writer</em>
+            </h2>
           </div>
-          <div style={{ marginTop: '2.5rem' }} className="reveal">
-            <a href="https://p.me-page.com/EricUrielHendrickson-ChvE" target="_blank" rel="noopener noreferrer" className="btn btn-outline">
-              Meet the Founder →
-            </a>
+          <div>
+            <div className="about-body reveal">
+              <p>
+                I'm Eric Uriel Hendrickson — an independent creative writer passionate about storytelling across every medium. I work with filmmakers, game developers, and independent creators who refuse to settle for generic narratives.
+              </p>
+              <p>
+                Beyond client work, I publish my own original content — including books available on Amazon — so I know exactly what it takes to build stories that connect with real audiences.
+              </p>
+              <p>
+                I lead with craft, listen to your vision, and deliver writing that earns its place in your project.
+              </p>
+            </div>
+            <div className="reveal" style={{ marginTop: '2.5rem' }}>
+              <a href="https://p.me-page.com/EricUrielHendrickson-ChvE" target="_blank" rel="noopener noreferrer" className="btn btn-outline">
+                Meet Me →
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -359,14 +366,14 @@ function App() {
           <h2 className="section-title reveal">
             Let's Tell <em>Your Story</em>
           </h2>
-          <p className="reveal" style={{ fontSize: '1.1rem', color: 'var(--text-dim)', maxWidth: '520px', margin: '0 auto' }}>
-            Join the community, hire a writer, or explore our published work — the next chapter starts here.
+          <p className="reveal" style={{ fontSize: '1.05rem', color: 'var(--text-dim)', maxWidth: '520px', margin: '0 auto 3.5rem' }}>
+            Hire me, join my community, or explore my published work — the next chapter starts here.
           </p>
           <div className="links-grid">
             <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer" className="link-card reveal reveal-delay-1">
               <span className="link-icon">💬</span>
               <span className="link-label">Discord</span>
-              <span className="link-desc">Join our server — chat, collab, and community</span>
+              <span className="link-desc">Join my server — chat, collab, and community</span>
             </a>
             <button className="link-card reveal reveal-delay-2" onClick={handleOpenModal}>
               <span className="link-icon">✍️</span>
@@ -375,8 +382,8 @@ function App() {
             </button>
             <a href="https://www.amazon.com/stores/Eric-Uriel-Hendrickson/author/B0GSRRZFK4" target="_blank" rel="noopener noreferrer" className="link-card reveal reveal-delay-4">
               <span className="link-icon">📚</span>
-              <span className="link-label">Our Books</span>
-              <span className="link-desc">Browse our published titles on Amazon</span>
+              <span className="link-label">My Books</span>
+              <span className="link-desc">Browse my published titles on Amazon</span>
             </a>
           </div>
         </div>
@@ -390,9 +397,9 @@ function App() {
             
             {!orderSubmitted ? (
               <>
-                <h3 className="modal-title">Get Ghostwriting Services</h3>
+                <h3 className="modal-title">Start Your Ghostwriting Order</h3>
                 <p className="modal-desc">
-                  Tell us about your project and proceed with payment — $30 via Stripe.
+                  Tell me who you are, what you need, and the project details. When you click pay, you'll be sent to Stripe to finish checkout.
                 </p>
 
                 {!showPayment ? (
@@ -448,7 +455,7 @@ function App() {
                         name="description"
                         value={orderDetails.description}
                         onChange={handleInputChange}
-                        placeholder="Describe what you'd like us to write for you. Include any specific requirements, tone, style, or details that will help us understand your vision."
+                        placeholder="Share the tone, genre, scope, deadlines, characters, world details, or anything else that matters."
                         rows="6"
                         required
                       />
@@ -508,17 +515,17 @@ function App() {
                 <div className="success-icon">✅</div>
                 <h3 className="modal-title">Payment Successful!</h3>
                 <p className="modal-desc">
-                  Thank you, {orderDetails.name}! We've received your payment and project details.
+                  Thank you, {orderDetails.name}! I've received your payment and project details.
                 </p>
                 <div className="success-info">
-                  <p>We'll reach out to you at <strong>{orderDetails.email}</strong> within 24 hours to discuss your project and get started.</p>
+                  <p>I'll reach out to you at <strong>{orderDetails.email}</strong> within 24 hours to discuss your project and get started.</p>
                   <p>Your confirmation has been sent to your email.</p>
                 </div>
                 <button className="btn btn-primary btn-block" onClick={handleCloseModal}>
                   Close
                 </button>
                 <p className="modal-footer">
-                  Questions? <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer">Join our Discord</a>
+                  Questions? <a href="https://discord.gg/U6RAhWp8rD" target="_blank" rel="noopener noreferrer">Join my Discord</a>
                 </p>
               </div>
             )}
