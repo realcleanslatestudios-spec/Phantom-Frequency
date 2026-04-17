@@ -348,7 +348,7 @@ function App() {
               </p>
             </div>
             <div className="reveal" style={{ marginTop: '2.5rem' }}>
-              <a href="https://p.me-page.com/EricUrielHendrickson-ChvE" target="_blank" rel="noopener noreferrer" className="btn btn-outline">
+              <a href="https://contact.portfoliobox.net" target="_blank" rel="noopener noreferrer" className="btn btn-outline">
                 Meet Me →
               </a>
             </div>
